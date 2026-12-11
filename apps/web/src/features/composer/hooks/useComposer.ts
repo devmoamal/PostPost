@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { useSocialAccountsQuery } from '@/features/accounts';
 import { ApiClientError } from '@/lib/api';
 import {
+  generateClientId,
   localDateTimeInputToIso,
   toLocalDateTimeInputValue,
 } from '@/lib/utils';
@@ -21,7 +22,7 @@ const MAX_THREAD_ITEMS = 25;
 
 function makeItem(content = '', externalPostId: string | null = null): ComposerThreadItem {
   return {
-    localId: crypto.randomUUID(),
+    localId: generateClientId(),
     content,
     externalPostId,
   };

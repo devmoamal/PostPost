@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { useAuthConfigQuery } from '@/features/auth';
 import { ApiClientError } from '@/lib/api';
+import { copyToClipboard } from '@/lib/utils';
 import {
   useApiKeysQuery,
   useCreateApiKeyMutation,
@@ -48,7 +49,7 @@ export function useMcpKeysPage() {
 
   const copyText = async (value: string, label: string) => {
     try {
-      await navigator.clipboard.writeText(value);
+      await copyToClipboard(value);
       toast.success(`${label} copied`);
     } catch {
       toast.error('Clipboard copy failed');
