@@ -36,7 +36,7 @@ socialAccountsRoutes.post('/x/connect', requireSessionOnly, userMutateRateLimit,
     sameSite: 'Lax',
     path: OAUTH_COOKIE_PATH,
     maxAge: 600,
-    secure: getEnv().NODE_ENV === 'production',
+    secure: getEnv().WEB_ORIGIN.startsWith('https://'),
   });
 
   return sendSuccess(c, { authorizeUrl });

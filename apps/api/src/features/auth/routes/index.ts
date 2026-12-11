@@ -24,12 +24,12 @@ function setSessionCookie(
   token: string,
   expiresAt: Date,
 ): void {
-  const isProd = getEnv().NODE_ENV === 'production';
+  const isSecure = getEnv().WEB_ORIGIN.startsWith('https://');
   setCookie(c, SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'Lax',
     path: '/',
-    secure: isProd,
+    secure: isSecure,
     expires: expiresAt,
   });
 }

@@ -43,6 +43,8 @@ services:
       dockerfile: docker/api.Dockerfile
     command: ["bun", "run", "db:migrate"]
     restart: "no"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       <<: *api-env
 
@@ -52,6 +54,8 @@ services:
       dockerfile: docker/api.Dockerfile
     restart: unless-stopped
     stop_grace_period: 30s
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       migrate:
         condition: service_completed_successfully
