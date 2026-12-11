@@ -32,6 +32,7 @@ export function useComposer(
   editPostId: string | undefined,
   onClearEdit: () => void,
   onNavigateToQueue: (status: 'draft' | 'scheduled' | 'published') => void,
+  initialSchedule?: string,
 ) {
   const accountsQuery = useSocialAccountsQuery();
   const editQuery = usePostDetailQuery(editPostId);
@@ -39,14 +40,22 @@ export function useComposer(
   const updateMutation = useUpdatePostMutation();
   const publishMutation = usePublishPostMutation();
   const cancelMutation = useCancelScheduledPostMutation();
+
+  const storeAccountId = useUiStore((s) => s.activeAccountId);
+  const setStoreAccountId = useUiStore((s) => s.setActiveAccountId);
   const toggleZenMode = useUiStore((s) => s.toggleZenMode);
 
   const [items, setItems] = useState<ComposerThreadItem[]>(() => [makeItem()]);
-  const [selectedAccountId, setSelectedAccountId] = useState<string>('');
-  const [scheduledAtInput, setScheduledAtInput] = useState<string>('');
+  const [selectedAccountId, setSelectedAccountIdState] = useState<string>(
+    () => storeAccountId ?? '',
+  );
+  const [scheduledAtInput, setScheduledAtInput] = useState<string>(
+    () => initialSchedule ?? '',
+  );
   const [mobilePane, setMobilePane] = useState<MobilePane>('write');
   const [confirmPublishOpen, setConfirmPublishOpen] = useState(false);
   const [focusTargetId, setFocusTargetId] = useState<string | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
   const hydratedPostIdRef = useRef<string | null>(null);
 
   const accounts = accountsQuery.data ?? [];
@@ -55,12 +64,34 @@ export function useComposer(
     [accounts],
   );
 
+  const setSelectedAccountId = useCallback(
+    (id: string) => {
+      setSelectedAccountIdState(id);
+      if (id) setStoreAccountId(id);
+    },
+    [setStoreAccountId],
+  );
+
+  // Sync with header AccountSwitcher selection when not locked to a partial edit
+  useEffect(() => {
+    if (!editPostId && storeAccountId && storeAccountId !== selectedAccountId) {
+      setSelectedAccountIdState(storeAccountId);
+    }
+  }, [editPostId, storeAccountId, selectedAccountId]);
+
   // Default to first active account for new posts
   useEffect(() => {
     if (!editPostId && !selectedAccountId && activeAccounts[0]) {
       setSelectedAccountId(activeAccounts[0].id);
     }
-  }, [editPostId, selectedAccountId, activeAccounts]);
+  }, [editPostId, selectedAccountId, activeAccounts, setSelectedAccountId]);
+
+  // Apply calendar prefill schedule when navigated with ?schedule=
+  useEffect(() => {
+    if (!editPostId && initialSchedule) {
+      setScheduledAtInput(initialSchedule);
+    }
+  }, [editPostId, initialSchedule]);
 
   // Hydrate form when ?edit=<postId> loads
   useEffect(() => {
@@ -73,9 +104,11 @@ export function useComposer(
         ? sorted.map((item) => makeItem(item.content, item.externalPostId))
         : [makeItem()],
     );
-    setSelectedAccountId(post.socialAccountId ?? '');
+    setSelectedAccountIdState(post.socialAccountId ?? '');
+    if (post.socialAccountId) setStoreAccountId(post.socialAccountId);
     setScheduledAtInput(toLocalDateTimeInputValue(post.scheduledAt));
-  }, [editQuery.data]);
+    setActiveIndex(0);
+  }, [editQuery.data, setStoreAccountId]);
 
   // Reset hydration tracking when leaving edit mode
   useEffect(() => {
@@ -135,10 +168,12 @@ export function useComposer(
       const nextItem = makeItem();
       setFocusTargetId(nextItem.localId);
       if (afterIndex === undefined || afterIndex < 0 || afterIndex >= prev.length) {
+        setActiveIndex(prev.length);
         return [...prev, nextItem];
       }
       const copy = [...prev];
       copy.splice(afterIndex + 1, 0, nextItem);
+      setActiveIndex(afterIndex + 1);
       return copy;
     });
   }, []);
@@ -162,6 +197,7 @@ export function useComposer(
         copy[targetIndex] = current;
         return copy;
       });
+      setActiveIndex(targetIndex);
     },
     [items.length, lockedCount],
   );
@@ -170,6 +206,7 @@ export function useComposer(
     (index: number) => {
       if (items.length <= 1 || index < lockedCount) return;
       setItems((prev) => prev.filter((_, idx) => idx !== index));
+      setActiveIndex((prev) => Math.max(0, Math.min(prev, items.length - 2)));
     },
     [items.length, lockedCount],
   );
@@ -177,6 +214,7 @@ export function useComposer(
   const resetComposer = useCallback(() => {
     setItems([makeItem()]);
     setScheduledAtInput('');
+    setActiveIndex(0);
     hydratedPostIdRef.current = null;
     if (editPostId) {
       onClearEdit();
@@ -393,7 +431,7 @@ export function useComposer(
       const key = event.key.toLowerCase();
       if (!event.shiftKey && key === 's') {
         event.preventDefault();
-        if (isScheduledEdit) {
+        if (isScheduledEdit || scheduledAtInput) {
           void handleSchedule();
         } else {
           void handleSaveDraft();
@@ -414,6 +452,7 @@ export function useComposer(
     handleSchedule,
     isScheduledEdit,
     requestPublishNow,
+    scheduledAtInput,
     toggleZenMode,
   ]);
 
@@ -429,6 +468,8 @@ export function useComposer(
     setSelectedAccountId,
     items,
     itemMetrics,
+    activeIndex,
+    setActiveIndex,
     lockedCount,
     hasInvalidItems,
     hasSelectedActiveAccount,
@@ -445,6 +486,7 @@ export function useComposer(
     addItemAfter,
     moveItem,
     removeItem,
+    resetComposer,
     handleSaveDraft,
     handleSchedule,
     handleUnschedule,

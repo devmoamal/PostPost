@@ -28,6 +28,12 @@ export function QueueRouteView({ search }: QueueRouteViewProps) {
           search: { edit: postId },
         })
       }
+      onScheduleForDay={(dayKey) =>
+        void navigate({
+          to: '/',
+          search: { schedule: `${dayKey}T09:00` },
+        })
+      }
     />
   );
 }

@@ -1,8 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useSocialAccountsQuery } from '@/features/accounts';
 import { ApiClientError } from '@/lib/api';
-import { formatLocalDateHeading, getLocalDayKey } from '@/lib/utils';
 import {
   useCancelQueuePostMutation,
   useDeleteQueuePostMutation,
@@ -12,16 +11,57 @@ import {
 import type { QueueSearchParams } from '../schemas';
 import type { PostDto } from '../types';
 
-export interface GroupedPosts {
-  dayKey: string;
-  heading: string;
-  posts: PostDto[];
-}
+export type QueueViewMode = 'list' | 'calendar';
 
 export function getPostReferenceTimestamp(post: PostDto): string {
   if (post.status === 'scheduled' && post.scheduledAt) return post.scheduledAt;
   if (post.status === 'published' && post.publishedAt) return post.publishedAt;
   return post.createdAt;
+}
+
+export function formatShortQueueDate(post: PostDto): string {
+  const iso = getPostReferenceTimestamp(post);
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfTarget = new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate(),
+  );
+  const diffDays = Math.round(
+    (startOfTarget.getTime() - startOfToday.getTime()) / 86_400_000,
+  );
+
+  const timeStr = date.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+
+  if (post.status === 'draft') {
+    if (diffDays === 0) return `Today, ${timeStr}`;
+    if (diffDays === -1) return 'Yesterday';
+    return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  }
+
+  if (diffDays === 0) return `Today, ${timeStr}`;
+  if (diffDays === 1) return `Tomorrow, ${timeStr}`;
+  if (diffDays === -1) return `Yesterday, ${timeStr}`;
+  return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${timeStr}`;
+}
+
+export function formatShortQueueTime(post: PostDto): string {
+  const iso = getPostReferenceTimestamp(post);
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
 }
 
 export function useQueueView(
@@ -30,39 +70,46 @@ export function useQueueView(
 ) {
   const accountsQuery = useSocialAccountsQuery();
   const postsQuery = usePostsQuery({
-    status: search.status,
+    status: search.status === 'all' ? undefined : search.status,
     socialAccountId: search.accountId,
     page: search.page,
-    limit: 20,
+    limit: 50,
   });
   const cancelMutation = useCancelQueuePostMutation();
   const retryMutation = useRetryQueuePostMutation();
   const deleteMutation = useDeleteQueuePostMutation();
 
+  const [queueMode, setQueueMode] = useState<QueueViewMode>('list');
+  const [inspectorPostId, setInspectorPostId] = useState<string | null>(null);
   const [postToDelete, setPostToDelete] = useState<PostDto | null>(null);
+  const [weekOffset, setWeekOffset] = useState(0);
 
-  const groupedPosts = useMemo<GroupedPosts[]>(() => {
-    const items = postsQuery.data?.items ?? [];
-    const groups: GroupedPosts[] = [];
-    const byKey = new Map<string, GroupedPosts>();
+  const posts = postsQuery.data?.items ?? [];
 
-    for (const post of items) {
-      const refIso = getPostReferenceTimestamp(post);
-      const dayKey = getLocalDayKey(refIso);
-      let group = byKey.get(dayKey);
-      if (!group) {
-        group = {
-          dayKey,
-          heading: formatLocalDateHeading(refIso),
-          posts: [],
-        };
-        byKey.set(dayKey, group);
-        groups.push(group);
+  const inspectorPost = useMemo(
+    () => posts.find((p) => p.id === inspectorPostId) ?? null,
+    [posts, inspectorPostId],
+  );
+
+  // Close drawer with Escape, toggle List/Calendar with V
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (event.key === 'Escape' && inspectorPostId) {
+        setInspectorPostId(null);
+      } else if (
+        (event.key === 'v' || event.key === 'V') &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey
+      ) {
+        setQueueMode((prev) => (prev === 'list' ? 'calendar' : 'list'));
       }
-      group.posts.push(post);
-    }
-    return groups;
-  }, [postsQuery.data?.items]);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [inspectorPostId]);
 
   const handleCancelScheduled = async (postId: string) => {
     try {
@@ -103,6 +150,9 @@ export function useQueueView(
       toast.success(
         deleteRemote ? 'Post deleted from X and PostPost' : 'Post deleted',
       );
+      if (inspectorPostId === postToDelete.id) {
+        setInspectorPostId(null);
+      }
       setPostToDelete(null);
     } catch (error) {
       toast.error(
@@ -116,7 +166,14 @@ export function useQueueView(
     onUpdateSearch,
     accountsQuery,
     postsQuery,
-    groupedPosts,
+    posts,
+    queueMode,
+    setQueueMode,
+    inspectorPostId,
+    setInspectorPostId,
+    inspectorPost,
+    weekOffset,
+    setWeekOffset,
     postToDelete,
     setPostToDelete,
     isMutating:

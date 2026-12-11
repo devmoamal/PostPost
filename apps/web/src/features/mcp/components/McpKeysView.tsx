@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react';
-import { EmptyState, LoadingSkeleton } from '@/components/feedback';
+import { LoadingSkeleton } from '@/components/feedback';
 import { Button } from '@/components/ui';
 import { useMcpKeysPage } from '../hooks';
 import { ActiveKeysTable } from './ActiveKeysTable';
@@ -7,71 +7,70 @@ import { CreateApiKeyDialog } from './CreateApiKeyDialog';
 import { McpConfigCard } from './McpConfigCard';
 import { RevokeApiKeyDialog } from './RevokeApiKeyDialog';
 
-const MCP_TOOLS = [
-  'list_connected_accounts',
-  'publish_post',
-  'schedule_post',
-  'list_posts',
-  'cancel_scheduled_post',
-  'delete_published_post',
-] as const;
-
 export function McpKeysView() {
   const m = useMcpKeysPage();
   const keys = m.apiKeysQuery.data ?? [];
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[20px] font-semibold leading-[28px] tracking-[-0.02em] text-[var(--text-primary)]">
-            Remote MCP & API Keys
-          </h1>
-          <p className="text-[13px] leading-[18px] text-[var(--text-secondary)]">
-            Connect AI assistants over Streamable HTTP using scoped API keys.
-          </p>
+    <div className="mx-auto flex max-w-[720px] flex-col gap-7">
+      <section className="flex flex-col gap-3">
+        <div className="text-[12px] font-medium text-[var(--ink-secondary)]">
+          Streamable HTTP endpoint
         </div>
-        <Button variant="primary" onClick={m.openCreateDialog}>
-          <Plus aria-hidden="true" strokeWidth={1.5} className="h-4 w-4" />
-          Create API Key
-        </Button>
-      </div>
-
-      <McpConfigCard
-        isLoading={m.authConfigQuery.isLoading}
-        mcpPublicUrl={m.mcpPublicUrl}
-        configSnippet={m.configSnippet}
-        onCopyUrl={() => void m.copyText(m.mcpPublicUrl, 'Endpoint URL')}
-        onCopyConfig={() => void m.copyText(m.configSnippet, 'Client config')}
-      />
+        <McpConfigCard
+          isLoading={m.authConfigQuery.isLoading}
+          mcpPublicUrl={m.mcpPublicUrl}
+          configSnippet={m.configSnippet}
+          onCopyUrl={() => void m.copyText(m.mcpPublicUrl, 'Endpoint URL')}
+          onCopyConfig={() => void m.copyText(m.configSnippet, 'Client config')}
+        />
+      </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-[15px] font-semibold leading-[22px] tracking-[-0.01em] text-[var(--text-primary)]">
-          Active Keys
-        </h2>
+        <div className="flex items-center justify-between gap-3">
+          <div className="inline-flex items-center gap-2 text-[13px] font-medium text-[var(--ink-primary)]">
+            <span>API keys</span>
+            <span className="text-[12px] font-normal tabular-nums text-[var(--ink-muted)]">
+              {keys.length}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={m.openCreateDialog}
+            className="inline-flex h-[30px] items-center gap-1.5 rounded-[6px] bg-[var(--btn-primary-bg)] px-3 text-[12px] font-medium text-[var(--btn-primary-ink)] transition-colors hover:bg-[var(--btn-primary-hover)]"
+          >
+            <Plus aria-hidden="true" strokeWidth={2} className="h-3.5 w-3.5" />
+            <span>Create key</span>
+          </button>
+        </div>
+
         {m.apiKeysQuery.isLoading ? (
           <LoadingSkeleton rows={2} />
         ) : m.apiKeysQuery.isError ? (
-          <div className="flex items-center justify-between rounded-[12px] border border-[var(--status-failed)]/30 bg-[var(--status-failed-soft)] px-4 py-3 text-[14px] text-[var(--status-failed)]">
+          <div className="flex items-center justify-between rounded-[12px] border border-[var(--status-err)]/30 bg-[var(--status-err-soft)] px-4 py-3 text-[13px] text-[var(--status-err)]">
             <span>Unable to load API keys.</span>
-            <Button variant="secondary" size="sm" onClick={() => void m.apiKeysQuery.refetch()}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void m.apiKeysQuery.refetch()}
+            >
               Retry
             </Button>
           </div>
         ) : keys.length === 0 ? (
-          <EmptyState message="No API keys yet. Create one to connect your AI assistant via MCP." />
+          <div className="flex items-center justify-between gap-4 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-5 text-[13px] text-[var(--ink-secondary)]">
+            <span>No API keys yet. Create one to connect your AI assistant via MCP.</span>
+            <button
+              type="button"
+              onClick={m.openCreateDialog}
+              className="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-frame)] px-3 py-1.5 text-[12px] font-medium text-[var(--ink-primary)] hover:border-[var(--border-strong)]"
+            >
+              Create key
+            </button>
+          </div>
         ) : (
           <ActiveKeysTable keys={keys} onRevoke={m.setKeyToRevoke} />
         )}
-      </section>
-
-      <section className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-        <h2 className="text-[15px] font-semibold leading-[22px] tracking-[-0.01em] text-[var(--text-primary)]">
-          Available MCP Tools (6)
-        </h2>
-        <p className="font-mono-tabular mt-2 text-[12px] leading-[20px] text-[var(--text-secondary)]">
-          {MCP_TOOLS.join(' · ')}
-        </p>
       </section>
 
       <CreateApiKeyDialog

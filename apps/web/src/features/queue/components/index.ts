@@ -1,4 +1,6 @@
 export { DeletePostDialog } from './DeletePostDialog';
-export { QueuePostRow } from './QueuePostRow';
+export { QueueCalendarView } from './QueueCalendarView';
+export { QueueInspectorDrawer } from './QueueInspectorDrawer';
+export { QueueListView } from './QueueListView';
 export { QueueTabs } from './QueueTabs';
 export { QueueView } from './QueueView';

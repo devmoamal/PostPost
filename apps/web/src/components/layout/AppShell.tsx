@@ -1,8 +1,12 @@
-import { Link, useRouterState } from '@tanstack/react-router';
-import { Menu } from 'lucide-react';
-import { useEffect, type ReactNode } from 'react';
-import { Button } from '@/components/ui';
-import { applyThemeToDom, useUiStore } from '@/stores/ui.store';
+import { useRouterState } from '@tanstack/react-router';
+import { Moon, Sun } from 'lucide-react';
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import {
+  applyThemeToDom,
+  resolveEffectiveTheme,
+  useUiStore,
+} from '@/stores/ui.store';
+import { AccountSwitcher } from './AccountSwitcher';
 import { SidebarContent } from './SidebarContent';
 
 export interface AppShellProps {
@@ -10,17 +14,30 @@ export interface AppShellProps {
   onLoggedOut: () => void;
 }
 
+function getViewTitle(pathname: string): string {
+  if (pathname.startsWith('/queue')) return 'Queue';
+  if (pathname.startsWith('/accounts')) return 'Accounts';
+  if (pathname.startsWith('/mcp')) return 'MCP Keys';
+  return 'Compose';
+}
+
 export function AppShell({ children, onLoggedOut }: AppShellProps) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const theme = useUiStore((s) => s.theme);
-  const cycleTheme = useUiStore((s) => s.cycleTheme);
-  const mobileNavOpen = useUiStore((s) => s.mobileNavOpen);
-  const setMobileNavOpen = useUiStore((s) => s.setMobileNavOpen);
-  const zenMode = useUiStore((s) => s.zenMode);
+  const toggleTheme = useUiStore((s) => s.toggleTheme);
+  const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
+  const toggleSidebar = useUiStore((s) => s.toggleSidebar);
 
-  const isZenActive = pathname === '/' && zenMode;
+  const sidebarRef = useRef<HTMLElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const canvasAnimRef = useRef<Animation | null>(null);
+
+  const effectiveTheme = resolveEffectiveTheme(theme);
+  const isFlushView = pathname.startsWith('/queue');
+  const title = getViewTitle(pathname);
 
   useEffect(() => {
+    applyThemeToDom(theme);
     if (theme !== 'system' || typeof window.matchMedia !== 'function') return;
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const onChange = () => applyThemeToDom('system');
@@ -29,62 +46,137 @@ export function AppShell({ children, onLoggedOut }: AppShellProps) {
   }, [theme]);
 
   useEffect(() => {
-    setMobileNavOpen(false);
-  }, [pathname, setMobileNavOpen]);
+    const el = sidebarRef.current as (HTMLElement & { inert?: boolean }) | null;
+    if (el) {
+      el.inert = sidebarCollapsed;
+    }
+  }, [sidebarCollapsed]);
 
-  const sidebar = (
-    <SidebarContent
-      pathname={pathname}
-      theme={theme}
-      onCycleTheme={cycleTheme}
-      onCloseMobileNav={() => setMobileNavOpen(false)}
-      onLoggedOut={onLoggedOut}
-    />
-  );
+  const handleToggleSidebar = useCallback(() => {
+    const canvas = canvasRef.current;
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const fromStart = canvas
+      ? window.getComputedStyle(canvas).insetInlineStart
+      : '';
+
+    toggleSidebar();
+
+    if (
+      canvas &&
+      !reduceMotion &&
+      typeof canvas.animate === 'function' &&
+      window.innerWidth > 860
+    ) {
+      requestAnimationFrame(() => {
+        if (canvasAnimRef.current) {
+          canvasAnimRef.current.cancel();
+        }
+        const toStart = window.getComputedStyle(canvas).insetInlineStart;
+        if (fromStart && toStart && fromStart !== toStart) {
+          canvasAnimRef.current = canvas.animate(
+            [{ insetInlineStart: fromStart }, { insetInlineStart: toStart }],
+            { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+          );
+        }
+      });
+    }
+  }, [toggleSidebar]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === 'b'
+      ) {
+        event.preventDefault();
+        handleToggleSidebar();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleToggleSidebar]);
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {!isZenActive ? (
-        <header className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 lg:hidden">
-          <Link
-            to="/"
-            className="text-[15px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]"
-          >
-            PostPost
-          </Link>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Open navigation"
-            onClick={() => setMobileNavOpen(true)}
-          >
-            <Menu aria-hidden="true" strokeWidth={1.5} className="h-5 w-5" />
-          </Button>
-        </header>
-      ) : null}
+    <div
+      className="pp-app-shell"
+      data-sidebar={sidebarCollapsed ? 'collapsed' : 'open'}
+    >
+      <aside
+        ref={sidebarRef}
+        className="pp-sidebar"
+        aria-label="Workspace navigation"
+      >
+        <SidebarContent pathname={pathname} onLoggedOut={onLoggedOut} />
+      </aside>
 
-      <div className="flex min-h-screen">
-        {!isZenActive ? (
-          <aside className="hidden w-[220px] shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:block">
-            <div className="sticky top-0 h-screen">{sidebar}</div>
-          </aside>
-        ) : null}
-
-        {mobileNavOpen && !isZenActive ? (
-          <div className="fixed inset-0 z-40 flex lg:hidden">
-            <div
-              aria-hidden="true"
-              className="fixed inset-0 bg-[var(--backdrop-scrim)]"
-              onClick={() => setMobileNavOpen(false)}
-            />
-            <aside className="relative z-10 w-[220px] border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-              {sidebar}
-            </aside>
+      <div ref={canvasRef} className="pp-inset-canvas">
+        <header className="flex h-[var(--header-h)] shrink-0 items-center justify-between gap-4 border-b border-[var(--border-hairline)] px-5">
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              className="pp-icon-btn"
+              aria-expanded={!sidebarCollapsed}
+              title="Toggle sidebar (Cmd/Ctrl+B)"
+              aria-label="Toggle sidebar"
+              onClick={handleToggleSidebar}
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                aria-hidden="true"
+              >
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <path className="pp-sidebar-icon-bar" d="M9 3v18" />
+              </svg>
+            </button>
+            <h1 className="truncate text-[14px] font-medium tracking-[-0.01em] text-[var(--ink-primary)]">
+              {title}
+            </h1>
           </div>
-        ) : null}
 
-        <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 sm:py-8">
-          <div className="mx-auto w-full max-w-[1200px]">{children}</div>
+          <div className="flex items-center gap-2">
+            <AccountSwitcher />
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={
+                effectiveTheme === 'dark'
+                  ? 'Switch to light mode'
+                  : 'Switch to dark mode'
+              }
+              aria-label={
+                effectiveTheme === 'dark'
+                  ? 'Switch to light mode'
+                  : 'Switch to dark mode'
+              }
+              className="inline-grid h-7 w-7 place-items-center rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-frame)] text-[var(--ink-secondary)] transition-[background-color,border-color,color,transform] duration-150 hover:border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink-primary)] active:scale-95"
+            >
+              {effectiveTheme === 'dark' ? (
+                <Sun aria-hidden="true" strokeWidth={1.8} className="h-3.5 w-3.5" />
+              ) : (
+                <Moon aria-hidden="true" strokeWidth={1.8} className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </div>
+        </header>
+
+        <main
+          className={
+            isFlushView
+              ? 'flex min-h-0 flex-1 flex-col overflow-hidden'
+              : 'min-h-0 flex-1 overflow-y-auto px-6 py-8 pb-12'
+          }
+        >
+          {children}
         </main>
       </div>
     </div>

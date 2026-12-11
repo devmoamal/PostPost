@@ -180,7 +180,7 @@ describe('CreateApiKeyDialog', () => {
     );
 
     // Open Create API Key modal
-    const openButtons = screen.getAllByRole('button', { name: 'Create API Key' });
+    const openButtons = screen.getAllByRole('button', { name: 'Create key' });
     fireEvent.click(openButtons[0]!);
 
     // 1. Submit empty name -> blocked by Zod validation before API call

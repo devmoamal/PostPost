@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, Lock, X } from 'lucide-react';
-import { useEffect, useRef, type KeyboardEvent } from 'react';
-import { Badge, Button, Textarea } from '@/components/ui';
-import { cn } from '@/lib/utils';
+import { useEffect, useRef } from 'react';
+import { renderHighlightedXText, XVerifiedIcon } from '@/components/platforms';
+import { cn, getInitials } from '@/lib/utils';
 import type { ComposerThreadItem } from '../types';
 
 export interface ThreadItemCardProps {
@@ -11,18 +11,16 @@ export interface ThreadItemCardProps {
   lockedCount: number;
   weightedLength: number;
   autoFocusTarget: boolean;
+  authorName?: string;
+  authorHandle?: string;
+  avatarUrl?: string | null;
+  onFocus?: () => void;
   onAutoFocused: () => void;
   onChange: (content: string) => void;
   onAddAfter: () => void;
   onMoveUp: () => void;
   onMoveDown: () => void;
   onRemove: () => void;
-}
-
-function getCounterColorClass(weightedLength: number): string {
-  if (weightedLength > 280) return 'text-[var(--status-failed)]';
-  if (weightedLength >= 241) return 'text-[var(--status-warning)]';
-  return 'text-[var(--text-muted)]';
 }
 
 export function ThreadItemCard({
@@ -32,6 +30,10 @@ export function ThreadItemCard({
   lockedCount,
   weightedLength,
   autoFocusTarget,
+  authorName = 'Your X Account',
+  authorHandle = 'handle',
+  avatarUrl = null,
+  onFocus,
   onAutoFocused,
   onChange,
   onAddAfter,
@@ -41,7 +43,11 @@ export function ThreadItemCard({
 }: ThreadItemCardProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const isLocked = item.externalPostId !== null;
-  const showControls = total > 1 && !isLocked;
+  const isLast = index === total - 1;
+  const canMoveUp = !isLocked && index > lockedCount;
+  const canMoveDown = !isLocked && index < total - 1;
+  const canRemove = !isLocked && total > 1;
+  const isOverLimit = weightedLength > 280;
 
   useEffect(() => {
     if (autoFocusTarget && textareaRef.current) {
@@ -50,78 +56,115 @@ export function ThreadItemCard({
     }
   }, [autoFocusTarget, onAutoFocused]);
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-      event.preventDefault();
-      onAddAfter();
-    }
-  };
+  const initials = getInitials(authorName);
 
   return (
-    <div className="relative flex gap-3">
-      <div className="flex flex-col items-center pt-2">
-        <span
-          aria-hidden="true"
-          className={cn(
-            'h-2.5 w-2.5 shrink-0 rounded-full border',
-            isLocked
-              ? 'border-[var(--status-published)] bg-[var(--status-published)]'
-              : 'border-[var(--border-strong)] bg-[var(--bg-surface)]',
+    <div className="x-tweet-row">
+      <div className="x-avatar-col">
+        <div className="x-avatar" aria-hidden="true">
+          {avatarUrl ? (
+            <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
+          ) : (
+            initials
           )}
-        />
-        {index < total - 1 ? (
-          <span aria-hidden="true" className="mt-1.5 w-px flex-1 bg-[var(--border-subtle)]" />
-        ) : null}
+        </div>
+        {!isLast ? <div className="x-connector" aria-hidden="true" /> : null}
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col gap-2 pb-4">
-        <div className="flex min-h-10 items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="text-[13px] font-medium text-[var(--text-secondary)]">
-              {total > 1 ? `Tweet ${index + 1}` : 'Post'}
+      <div className={cn('min-w-0', isLast ? 'pb-1' : 'pb-4')}>
+        <div className="flex items-center gap-1 pr-20 leading-[20px]">
+          <span className="truncate text-[15px] font-bold text-[var(--x-text)]">
+            {authorName}
+          </span>
+          <XVerifiedIcon className="h-4 w-4 shrink-0 text-[var(--x-blue)]" />
+          <span className="truncate text-[15px] text-[var(--x-muted)]">
+            @{authorHandle}
+          </span>
+          {isLocked ? (
+            <span className="ml-1.5 inline-flex items-center gap-1 rounded-[4px] bg-[var(--status-ok-soft)] px-1.5 py-0.5 font-sans text-[11px] font-medium text-[var(--status-ok)]">
+              <Lock aria-hidden="true" strokeWidth={1.8} className="h-2.5 w-2.5" />
+              Published
             </span>
-            {isLocked ? (
-              <Badge tone="published">
-                <Lock aria-hidden="true" strokeWidth={1.5} className="h-3 w-3" />
-                Published
-              </Badge>
-            ) : null}
-          </div>
-
-          {showControls ? (
-            <div className="flex items-center gap-1">
-              <Button variant="ghost" size="icon" aria-label={`Move tweet ${index + 1} up`} disabled={index <= lockedCount} onClick={onMoveUp}>
-                <ArrowUp aria-hidden="true" strokeWidth={1.5} className="h-3.5 w-3.5" />
-              </Button>
-              <Button variant="ghost" size="icon" aria-label={`Move tweet ${index + 1} down`} disabled={index >= total - 1} onClick={onMoveDown}>
-                <ArrowDown aria-hidden="true" strokeWidth={1.5} className="h-3.5 w-3.5" />
-              </Button>
-              <Button variant="ghost" size="icon" aria-label={`Remove tweet ${index + 1}`} onClick={onRemove}>
-                <X aria-hidden="true" strokeWidth={1.5} className="h-3.5 w-3.5" />
-              </Button>
-            </div>
           ) : null}
         </div>
 
-        <Textarea
-          ref={textareaRef}
-          autoGrow
-          rows={3}
-          readOnly={isLocked}
-          disabled={isLocked}
-          aria-label={`Tweet ${index + 1} content`}
-          placeholder={index === 0 ? 'Write your post...' : 'Continue the thread...'}
-          value={item.content}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={handleKeyDown}
-          className="border-transparent bg-transparent px-0 py-1 text-[16px] leading-[26px] focus:border-transparent"
-        />
+        {!isLocked && total > 1 ? (
+          <div className="x-row-micro">
+            <button
+              type="button"
+              onClick={onMoveUp}
+              disabled={!canMoveUp}
+              aria-label={`Move tweet ${index + 1} up`}
+              title="Move up"
+              className="pp-icon-btn h-6 w-6"
+            >
+              <ArrowUp aria-hidden="true" strokeWidth={1.8} className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={onMoveDown}
+              disabled={!canMoveDown}
+              aria-label={`Move tweet ${index + 1} down`}
+              title="Move down"
+              className="pp-icon-btn h-6 w-6"
+            >
+              <ArrowDown aria-hidden="true" strokeWidth={1.8} className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={onRemove}
+              disabled={!canRemove}
+              aria-label={`Remove tweet ${index + 1}`}
+              title="Remove post"
+              className="pp-icon-btn danger h-6 w-6"
+            >
+              <X aria-hidden="true" strokeWidth={1.8} className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ) : null}
 
-        <div className="flex items-center justify-end">
-          <span className={cn('font-mono-tabular text-[12px] leading-[16px]', getCounterColorClass(weightedLength))}>
-            {weightedLength} / 280
-          </span>
+        <div className="x-editor-wrap">
+          <div className="x-editor-backdrop" aria-hidden="true">
+            {item.content ? (
+              <>
+                {renderHighlightedXText(item.content)}
+                {item.content.endsWith('\n') ? '\n ' : ''}
+              </>
+            ) : (
+              '\u00A0'
+            )}
+          </div>
+          <textarea
+            ref={textareaRef}
+            aria-label={`Tweet ${index + 1} content`}
+            value={item.content}
+            readOnly={isLocked}
+            disabled={isLocked}
+            placeholder={index === 0 ? "What's happening?" : 'Add another post'}
+            onFocus={onFocus}
+            onChange={(e) => onChange(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !isLocked) {
+                e.preventDefault();
+                onAddAfter();
+              }
+            }}
+            className="x-editor-input"
+          />
         </div>
+
+        {(total > 1 || isOverLimit || isLocked) ? (
+          <div className="mt-1 flex items-center justify-end">
+            <span
+              className={cn(
+                'font-mono-tabular text-[11px]',
+                isOverLimit ? 'text-[var(--status-err)]' : 'text-[var(--x-muted)]',
+              )}
+            >
+              {weightedLength} / 280
+            </span>
+          </div>
+        ) : null}
       </div>
     </div>
   );

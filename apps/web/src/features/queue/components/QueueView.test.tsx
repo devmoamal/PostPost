@@ -172,7 +172,7 @@ describe('QueueView', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders status tabs with counts and updates search on tab switch and account filter', async () => {
+  it('renders status tabs with counts, toggles calendar mode, and opens slide-over X inspector', async () => {
     const requestedUrls: string[] = [];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -189,7 +189,7 @@ describe('QueueView', () => {
       if (url.startsWith('/api/v1/posts')) {
         const payload: PaginatedPostsDto = {
           items: [SCHEDULED_POST],
-          meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+          meta: { page: 1, limit: 50, total: 1, totalPages: 1 },
           counts: { scheduled: 3, draft: 1, published: 5, failed: 2 },
         };
         return new Response(JSON.stringify({ ok: true, data: payload }), {
@@ -219,7 +219,7 @@ describe('QueueView', () => {
       expect(screen.getByText('Scheduled launch tweet')).toBeInTheDocument();
     });
 
-    // Verify tabs, active state, and exact counts
+    const allTab = screen.getByRole('tab', { name: /All/i });
     const scheduledTab = screen.getByRole('tab', { name: /Scheduled/i });
     const draftsTab = screen.getByRole('tab', { name: /Drafts/i });
     const publishedTab = screen.getByRole('tab', { name: /Published/i });
@@ -227,10 +227,20 @@ describe('QueueView', () => {
 
     expect(scheduledTab).toHaveAttribute('aria-selected', 'true');
     expect(draftsTab).toHaveAttribute('aria-selected', 'false');
-    expect(scheduledTab).toHaveTextContent('(3)');
-    expect(draftsTab).toHaveTextContent('(1)');
-    expect(publishedTab).toHaveTextContent('(5)');
-    expect(failedTab).toHaveTextContent('(2)');
+    expect(allTab).toHaveTextContent('11');
+    expect(scheduledTab).toHaveTextContent('3');
+    expect(draftsTab).toHaveTextContent('1');
+    expect(publishedTab).toHaveTextContent('5');
+    expect(failedTab).toHaveTextContent('2');
+
+    // Click row -> opens slide-over Native X inspector drawer
+    fireEvent.click(screen.getByText('Scheduled launch tweet'));
+    expect(screen.getByLabelText('Post preview inspector')).toHaveClass('open');
+    expect(screen.getByText('X (Twitter)')).toBeInTheDocument();
+
+    // Switch to Calendar mode
+    fireEvent.click(screen.getByLabelText('Calendar view'));
+    expect(screen.getByText(/Click any post to preview in native X/i)).toBeInTheDocument();
 
     // Click Drafts tab -> resets page to 1 and sets status='draft'
     fireEvent.click(draftsTab);
@@ -244,11 +254,11 @@ describe('QueueView', () => {
     fireEvent.change(accountSelect, { target: { value: ACCOUNT_1.id } });
     expect(onUpdateSearch).toHaveBeenCalledWith({ accountId: ACCOUNT_1.id, page: 1 });
 
-    // Clear filter back to All Accounts -> accountId: undefined
+    // Clear filter back to All accounts -> accountId: undefined
     fireEvent.change(accountSelect, { target: { value: '' } });
     expect(onUpdateSearch).toHaveBeenCalledWith({ accountId: undefined, page: 1 });
 
-    expect(requestedUrls).toContain('/api/v1/posts?status=scheduled&page=1&limit=20');
+    expect(requestedUrls).toContain('/api/v1/posts?status=scheduled&page=1&limit=50');
   });
 
   it('passes active status and socialAccountId filter to API and renders failed error details and empty state', async () => {
@@ -268,7 +278,7 @@ describe('QueueView', () => {
       if (url.includes('status=failed') && url.includes(`socialAccountId=${ACCOUNT_2.id}`)) {
         const payload: PaginatedPostsDto = {
           items: [FAILED_POST],
-          meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+          meta: { page: 1, limit: 50, total: 1, totalPages: 1 },
           counts: { scheduled: 0, draft: 0, published: 0, failed: 1 },
         };
         return new Response(JSON.stringify({ ok: true, data: payload }), {
@@ -279,7 +289,7 @@ describe('QueueView', () => {
 
       const emptyPayload: PaginatedPostsDto = {
         items: [],
-        meta: { page: 1, limit: 20, total: 0, totalPages: 1 },
+        meta: { page: 1, limit: 50, total: 0, totalPages: 1 },
         counts: { scheduled: 0, draft: 0, published: 0, failed: 0 },
       };
       return new Response(JSON.stringify({ ok: true, data: emptyPayload }), {
@@ -307,7 +317,7 @@ describe('QueueView', () => {
     expect(screen.getByText('RATE_LIMIT_EXHAUSTED: 24h cap reached')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Failed/i })).toHaveAttribute('aria-selected', 'true');
     expect(requestedUrls).toContain(
-      `/api/v1/posts?status=failed&socialAccountId=${ACCOUNT_2.id}&page=1&limit=20`,
+      `/api/v1/posts?status=failed&socialAccountId=${ACCOUNT_2.id}&page=1&limit=50`,
     );
 
     rerender(

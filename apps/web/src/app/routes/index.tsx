@@ -11,6 +11,7 @@ export function IndexRouteView({ search }: IndexRouteProps) {
   return (
     <ComposerWorkspace
       editPostId={search.edit}
+      initialSchedule={search.schedule}
       onClearEdit={() =>
         void navigate({ to: '/', search: {}, replace: true })
       }
