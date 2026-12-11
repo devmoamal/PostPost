@@ -1,0 +1,6 @@
+{
+  "name": "postpost-team",
+  "displayName": "PostPostApp Engineering Team",
+  "version": "0.1.0",
+  "description": "EGM-driven engineering agents for PostPostApp (Analyst, UI, Backend, Frontend, Test)."
+}
